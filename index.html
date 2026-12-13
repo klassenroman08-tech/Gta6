@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>NY Crime Wars 3D</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none;touch-action:none}
+body{overflow:hidden;background:#0f172a;font-family:sans-serif;color:#fff}
+canvas{display:block;width:100vw;height:100vh}
+#rot{display:none;position:fixed;inset:0;z-index:999;background:#090d16;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
+@media(orientation:portrait){#rot{display:flex}}
+#hud{position:fixed;inset:0;pointer-events:none}
+.top-l{position:absolute;top:10px;left:12px;background:rgba(15,23,42,.8);padding:8px 12px;border-radius:10px;font-weight:700;font-size:13px;display:flex;flex-direction:column;gap:5px}
+.bar{width:110px;height:10px;background:#334155;border-radius:5px;overflow:hidden;display:inline-block}
+#hp{width:100%;height:100%;background:#ef4444}
+#gear{position:absolute;top:10px;right:12px;width:44px;height:44px;border-radius:10px;border:1px solid #475569;background:rgba(15,23,42,.85);color:#fff;font-size:22px;pointer-events:auto}
+#toast{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,.92);border:1px solid #facc15;color:#fef08a;padding:6px 14px;border-radius:20px;font-size:13px;font-weight:700;opacity:0;transition:.2s;white-space:nowrap}
+#toast.on{opacity:1}
+#joy{position:absolute;bottom:16px;left:20px;width:116px;height:116px;border-radius:50%;background:rgba(255,255,255,.15);border:2px solid rgba(255,255,255,.3);pointer-events:auto}
+#knob{position:absolute;top:50%;left:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:#facc15}
+.acts{position:absolute;bottom:16px;right:20px;display:flex;gap:10px;align-items:flex-end;pointer-events:auto}
+.btn{width:60px;height:60px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(15,23,42,.85);color:#fff;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center}
+#bAtk{width:70px;height:70px;background:rgba(239,68,68,.85)}
+#bCar{background:rgba(59,130,246,.85)}
+#bInt{background:rgba(34,197,94,.9);display:none}
+#drv{display:none;position:absolute;bottom:16px;left:20px;right:20px;justify-content:space-between;pointer-events:none}
+.grp{display:flex;gap:10px;pointer-events:auto}
+.dbtn{width:66px;height:60px;border-radius:12px;border:2px solid rgba(255,255,255,.3);background:rgba(15,23,42,.85);color:#fff;font-weight:800;font-size:14px}
+#modal{display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.85);align-items:center;justify-content:center}
+.card{background:#1e293b;padding:20px;border-radius:14px;width:300px;display:flex;flex-direction:column;gap:14px}
+.row{display:flex;justify-content:space-between;align-items:center;font-weight:700}
+.tbtn{padding:8px 12px;border-radius:8px;border:none;background:#0f172a;color:#38bdf8;font-weight:700}
+</style>
+</head>
+<body>
+<div id="rot"><h2>📱 Поверните телефон горизонтально</h2></div>
+<canvas id="c"></canvas>
+<div id="modal">
+  <div class="card">
+    <h3 style="color:#facc15;text-align:center">Настройки</h3>
+    <div class="row"><span>Камера:</span><button class="tbtn" id="cBtn">От героя</button></div>
+    <div class="row"><span>Звук:</span><button class="tbtn" id="sBtn">Вкл</button></div>
+    <button class="tbtn" style="background:#22c55e;color:#052e16;padding:10px" id="clBtn">Готово</button>
+  </div>
+</div>
+<div id="hud">
+  <div class="top-l">
+    <div>HP <span class="bar"><span id="hp"></span></span> <span id="mon" style="color:#4ade80">$500</span></div>
+    <div><span id="str" style="color:#facc15">☆☆☆</span> <span id="wpn" style="color:#38bdf8">Кулаки</span></div>
+  </div>
+  <button id="gear">⚙️</button>
+  <div id="toast"></div>
+  <div id="foot">
+    <div id="joy"><div id="knob"></div></div>
+    <div class="acts">
+      <button class="btn" id="bInt">ВХОД</button>
+      <button class="btn" id="bCar">АВТО</button>
+      <button class="btn" id="bAtk">УДАР</button>
+    </div>
+  </div>
+  <div id="drv">
+    <div class="grp"><button class="dbtn" id="bL">◀</button><button class="dbtn" id="bR">▶</button></div>
+    <div class="grp"><button class="dbtn" id="bEx">ВЫЙТИ</button><button class="dbtn" id="bBr" style="background:#ef4444">ТОРМОЗ</button><button class="dbtn" id="bGs" style="background:#22c55e">ГАЗ</button></div>
+  </div>
+</div>
+<script>
+const cv=document.getElementById('c'),cx=cv.getContext('2d');
+function rsz(){cv.width=innerWidth;cv.height=innerHeight}addEventListener('resize',rsz);rsz();
+
+let ac=null,snd=true;
+function beep(f1,f2,t,d){
+  if(!snd)return;
+  try{
+    if(!ac)ac=new(AudioContext||webkitAudioContext)();
+    if(ac.state==='suspended')ac.resume();
+    const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;
+    o.type=t;o.frequency.setValueAtTime(f1,n);o.frequency.exponentialRampToValueAtTime(f2,n+d);
+    g.gain.setValueAtTime(.18,n);g.gain.exponentialRampToValueAtTime(.01,n+d);
+    o.connect(g);g.connect(ac.destination);o.start(n);o.stop(n+d);
+  }catch(e){}
+}
+
+const st={cam:'hero',yaw:.78,hp:100,mon:500,str:0,gun:false,car:null,inBase:false,cargo:false,sir:0};
+const pl={x:0,z:12,a:0};
+const blds=[],cars=[],npcs=[],bul=[];
+const cols=['#2563eb','#475569','#b45309','#0f766e','#6d28d9'];
+
+function mkCity(ox){
+  [-105,-35,35,105].forEach((bx,i)=>[-105,-35,35,105].forEach((bz,j)=>{
+    if((Math.abs(ox+bx)<38&&Math.abs(bz)<38)||(ox===0&&((bx===-105&&bz===-105)||(bx===35&&bz===-105)||(bx===-35&&bz===35))))return;
+    blds.push({x:ox+bx,z:bz,w:28,d:28,h:45+((i*17+j*23)%70),c:cols[(i+j)%5],t:''});
+  }));
+}
+mkCity(0);mkCity(420);
+blds.push({x:-35,z:35,w:24,d:24,h:16,c:'#1d4ed8',t:'ОРУЖИЕ $300'});
+blds.push({x:35,z:-105,w:28,d:24,h:22,c:'#eab308',t:'БАНК'});
+blds.push({x:-105,z:-105,w:26,d:26,h:18,c:'#991b1b',t:'БАЗА'});
+
+cars.push(
+  {x:14,z:12,a:0,s:0,c:'#1d4ed8',n:'BMW M5',p:false,st:false},
+  {x:-14,z:12,a:0,s:0,c:'#f8fafc',n:'Mercedes AMG',p:false,st:false},
+  {x:405,z:12,a:0,s:0,c:'#dc2626',n:'Mercedes GT',p:false,st:false},
+  {x:80,z:-40,a:0,s:0,c:'#0f172a',n:'Police',p:true,st:false}
+);
+const cop=cars[3];
+
+function addNpc(x,z,ang){npcs.push({x,z,d:Math.random()*6.28,c:ang?'#dc2626':'#10b981',dead:false,dt:0,ang,pan:0,cd:0})}
+for(let i=0;i<18;i++)addNpc((i<12?0:420)+(Math.random()-.5)*180,(Math.random()-.5)*180,false);
+
+const cPts=[{x:0,z:70},{x:70,z:0},{x:420,z:70},{x:420,z:-70}];
+let cIdx=0,crate={x:0,z:70,v:true},drop={x:70,z:70,v:false};
+
+let tt=null;
+function msg(m){const e=document.getElementById('toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2500)}
+function hud(){
+  document.getElementById('hp').style.width=Math.max(0,st.hp)+'%';
+  document.getElementById('mon').textContent='$'+st.mon;
+  document.getElementById('str').textContent='★'.repeat(st.str)+'☆'.repeat(3-st.str);
+  document.getElementById('wpn').textContent=st.gun?'Пистолет':'Кулаки';
+  document.getElementById('bAtk').textContent=st.gun?'ОГОНЬ':'УДАР';
+}
+
+document.getElementById('gear').onclick=()=>document.getElementById('modal').style.display='flex';
+document.getElementById('clBtn').onclick=()=>document.getElementById('modal').style.display='none';
+document.getElementById('cBtn').onclick=()=>{st.cam=st.cam==='hero'?'free':'hero';document.getElementById('cBtn').textContent=st.cam==='hero'?'От героя':'Свободная'};
+document.getElementById('sBtn').onclick=()=>{snd=!snd;document.getElementById('sBtn').textContent=snd?'Вкл':'Выкл'};
+
+const joy={dx:0,dy:0,on:false},jz=document.getElementById('joy'),kn=document.getElementById('knob');
+function mvJ(t){
+  const r=jz.getBoundingClientRect();
+  let vx=t.clientX-(r.left+r.width/2),vy=t.clientY-(r.top+r.height/2),d=Math.hypot(vx,vy);
+  if(d>38){vx=vx/d*38;vy=vy/d*38}
+  kn.style.transform=`translate(${vx}px,${vy}px)`;joy.dx=vx/38;joy.dy=vy/38;
+}
+jz.addEventListener('touchstart',e=>{e.preventDefault();joy.on=true;mvJ(e.touches[0])},{passive:false});
+jz.addEventListener('touchmove',e=>{e.preventDefault();if(joy.on)mvJ(e.touches[0])},{passive:false});
+jz.addEventListener('touchend',()=>{joy.on=false;joy.dx=0;joy.dy=0;kn.style.transform='translate(0,0)'});
+
+let swX=null;
+cv.addEventListener('touchstart',e=>{if(st.cam==='free')swX=e.touches[0].clientX});
+cv.addEventListener('touchmove',e=>{if(st.cam==='free'&&swX!==null){st.yaw-=(e.touches[0].clientX-swX)*.008;swX=e.touches[0].clientX}});
+cv.addEventListener('touchend',()=>swX=null);
+
+const inp={g:false,b:false,l:false,r:false};
+function bnd(id,k){const e=document.getElementById(id);e.ontouchstart=ev=>{ev.preventDefault();inp[k]=true};e.ontouchend=()=>inp[k]=false}
+bnd('bGs','g');bnd('bBr','b');bnd('bL','l');bnd('bR','r');
+
+function kill(n){n.dead=true;n.dt=10;if(st.str<3)st.str=3;msg('Убийство! Розыск 3 звезды');hud()}
+
+document.getElementById('bAtk').onclick=()=>{
+  if(st.gun){
+    beep(320,55,'sawtooth',.14);
+    bul.push({x:pl.x+Math.sin(pl.a)*1.5,z:pl.z+Math.cos(pl.a)*1.5,dx:Math.sin(pl.a),dz:Math.cos(pl.a),l:1});
+    npcs.forEach(n=>{if(!n.dead&&Math.hypot(n.x-pl.x,n.z-pl.z)<45)n.pan=5});
+  }else{
+    beep(160,40,'triangle',.1);
+    npcs.forEach(n=>{if(!n.dead&&Math.hypot(n.x-pl.x,n.z-pl.z)<3.8)kill(n)});
+  }
+};
+
+function exCar(){
+  if(!st.car)return;
+  pl.x=st.car.x-3;pl.z=st.car.z;st.car=null;
+  document.getElementById('drv').style.display='none';
+  document.getElementById('foot').style.display='block';
+}
+document.getElementById('bEx').onclick=exCar;
+
+document.getElementById('bCar').onclick=()=>{
+  if(st.inBase)return;
+  let c=cars.find(v=>Math.hypot(v.x-pl.x,v.z-pl.z)<7);
+  if(!c)return msg('Подойдите к машине');
+  st.car=c;
+  document.getElementById('foot').style.display='none';
+  document.getElementById('drv').style.display='flex';
+  if(!c.st&&!c.p){c.st=true;if(st.str<1)st.str=1;addNpc(c.x-3,c.z,true);msg('Угон '+c.n+'! 1 звезда');hud()}
+};
+
+let act=null;
